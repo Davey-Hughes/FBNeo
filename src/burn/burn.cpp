@@ -2,6 +2,7 @@
 
 #include "version.h"
 #include "burnint.h"
+#include "burn_overlay.h"
 #include "timer.h"
 //#include "burn_sound.h" // included in burnint.h
 #include "driverlist.h"
@@ -89,6 +90,34 @@ INT32 nMaxPlayers;
 bool bSaveCRoms = 0;
 
 UINT32 *pBurnDrvPalette;
+
+INT32 bBurnExternalOverlay = 0;
+
+static BurnOverlayInfo sBurnOverlay = { 0, 0, NULL, NULL };
+static INT32 bBurnOverlayRegistered = 0;
+
+extern "C" void BurnOverlayRegister(const BurnOverlayInfo *info)
+{
+	if (!info || info->width <= 0 || info->height <= 0 || !info->fill_xrgb8888) {
+		BurnOverlayClear();
+		return;
+	}
+
+	sBurnOverlay = *info;
+	bBurnOverlayRegistered = 1;
+}
+
+extern "C" void BurnOverlayClear(void)
+{
+	memset(&sBurnOverlay, 0, sizeof(sBurnOverlay));
+	bBurnOverlayRegistered = 0;
+	bBurnExternalOverlay = 0;
+}
+
+extern "C" const BurnOverlayInfo *BurnOverlayGet(void)
+{
+	return bBurnOverlayRegistered ? &sBurnOverlay : NULL;
+}
 
 static char** pszShortName = NULL, ** pszFullNameA = NULL;
 static wchar_t** pszFullNameW = NULL;
@@ -821,6 +850,8 @@ extern "C" INT32 BurnDrvInit()
 {
 	INT32 nReturnValue;
 
+	BurnOverlayClear();
+
 	if (nBurnDrvActive >= nBurnDrvCount) {
 		return 1;
 	}
@@ -956,6 +987,8 @@ extern "C" INT32 BurnDrvExit()
 	}
 
 	INT32 nRet = pDriver[nBurnDrvActive]->Exit();			// Forward to drivers function
+
+	BurnOverlayClear();
 
 	nBurnDrvSubActive = -1;	// Rest to -1;
 

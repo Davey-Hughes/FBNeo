@@ -6,6 +6,7 @@
 #include "8255ppi.h"
 #include "burn_gun.h"
 #include "beep.h"
+#include "burn_overlay.h"
 
 static UINT8 *AllMem;
 static UINT8 *MemEnd;
@@ -188,6 +189,26 @@ static INT32 MemIndex()
 	return 0;
 }
 
+static void miconkit_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes)
+{
+	for (INT32 x = 0; x < nScreenHeight; x++) {
+		UINT32 *row_dst = (UINT32 *)((UINT8 *)dst + (size_t)x * pitch_bytes);
+		for (INT32 y = 0; y < nScreenWidth; y++) {
+			UINT32 color = 0x00ffffff;
+			if (is_game == 1) {
+				if ((y >= 0 && y <= 46) || (y >= 192 && y <= 239)) color = 0x00ffff33;
+				else if ((y >= 47 && y <= 54) || (y >= 184 && y <= 191)) color = 0x00ff3333;
+				else if ((y >= 55 && y <= 62) || (y >= 177 && y <= 183)) color = 0x00ffff33;
+				else if ((y >= 63 && y <= 71) || (y >= 168 && y <= 176)) color = 0x0033ff33;
+				else if ((y >= 72 && y <= 79) || (y >= 160 && y <= 167)) color = 0x00ff9933;
+			} else if (is_game == 2) {
+				color = 0x00ff9933;
+			}
+			row_dst[y] = color;
+		}
+	}
+}
+
 static INT32 DrvInit()
 {
 	BurnAllocMemIndex();
@@ -223,6 +244,16 @@ static INT32 DrvInit()
 	BurnTrackballReadReset();
 
 	GenericTilesInit();
+
+	if (is_game == 1 || is_game == 2) {
+		const BurnOverlayInfo overlay = {
+			nScreenWidth,
+			nScreenHeight,
+			NULL,
+			miconkit_fill_overlay_xrgb8888
+		};
+		BurnOverlayRegister(&overlay);
+	}
 
 	DrvDoReset();
 
@@ -309,9 +340,11 @@ static INT32 DrvDraw()
 
 	draw_layer();
 
-	switch (is_game) {
-		case 1: colorize_micon2(); break;
-		case 2: colorize_smiconk(); break;
+	if (!bBurnExternalOverlay) {
+		switch (is_game) {
+			case 1: colorize_micon2(); break;
+			case 2: colorize_smiconk(); break;
+		}
 	}
 
 	BurnTransferCopy(DrvPalette);

@@ -8,6 +8,7 @@
 #include "tiles_generic.h"
 #include "z80_intf.h"
 #include "samples.h"
+#include "burn_overlay.h"
 
 static UINT8 *AllMem;
 static UINT8 *MemEnd;
@@ -300,6 +301,9 @@ static INT32 MemIndex()
 	return 0;
 }
 
+static INT32 invaders_overlay_enabled(void);
+static void invaders_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes);
+
 static INT32 DrvInit(INT32 rom_size, INT32 rom_count, UINT32 input_xor)
 {
 	BurnAllocMemIndex();
@@ -333,6 +337,16 @@ static INT32 DrvInit(INT32 rom_size, INT32 rom_count, UINT32 input_xor)
 
 	GenericTilesInit();
 
+	{
+		const BurnOverlayInfo overlay = {
+			nScreenWidth,
+			nScreenHeight,
+			invaders_overlay_enabled,
+			invaders_fill_overlay_xrgb8888
+		};
+		BurnOverlayRegister(&overlay);
+	}
+
 	inputxor = input_xor;
 
 	DrvDoReset(1);
@@ -353,40 +367,75 @@ static INT32 DrvExit()
 	return 0;
 }
 
-static INT32 get_overlay_color(UINT8 x, UINT8 y)
+static INT32 get_overlay_color_raw(INT32 x, INT32 y)
 {
 	INT32 color = PALETTE_WHITE;
-	if (DrvDips[1] & 1)
+	if (game_select == INVADERS)
 	{
-		if (game_select == INVADERS)
-		{
-			// based on MAME's latest invaders.lay
-			if (x >= 20  && y >= 0   && x < 76  && y < 224) color = PALETTE_GREEN;
-			if (x >= 0   && y >= 16  && x < 20  && y < 134) color = PALETTE_GREEN;
-			if (x >= 198 && y >= 0   && x < 228 && y < 224) color = PALETTE_RED;
-		}
-		if (game_select == OZMAWARS)
-		{
-			// this one actually use color proms, but they are bad dumps,
-			// so let's reuse the color overlay from older mame for now
-			if (x >= 212 && y >= 0   && x < 236 && y < 224) color = PALETTE_PURPLE;
-			if (x >= 187 && y >= 0   && x < 212 && y < 224) color = PALETTE_BLUE;
-			if (x >= 160 && y >= 0   && x < 187 && y < 224) color = PALETTE_YELLOW;
-			if (x >= 132 && y >= 0   && x < 160 && y < 224) color = PALETTE_CYAN;
-			if (x >= 100 && y >= 0   && x < 132 && y < 224) color = PALETTE_PURPLE;
-			if (x >= 68  && y >= 0   && x < 100 && y < 224) color = PALETTE_YELLOW;
-			if (x >= 44  && y >= 0   && x < 68  && y < 224) color = PALETTE_ORANGE;
-			if (x >= 28  && y >= 0   && x < 44  && y < 224) color = PALETTE_CYAN;
+		// based on MAME's latest invaders.lay
+		if (x >= 20  && y >= 0   && x < 76  && y < 224) color = PALETTE_GREEN;
+		if (x >= 0   && y >= 16  && x < 20  && y < 134) color = PALETTE_GREEN;
+		if (x >= 198 && y >= 0   && x < 228 && y < 224) color = PALETTE_RED;
+	}
+	if (game_select == OZMAWARS)
+	{
+		// this one actually use color proms, but they are bad dumps,
+		// so let's reuse the color overlay from older mame for now
+		if (x >= 212 && y >= 0   && x < 236 && y < 224) color = PALETTE_PURPLE;
+		if (x >= 187 && y >= 0   && x < 212 && y < 224) color = PALETTE_BLUE;
+		if (x >= 160 && y >= 0   && x < 187 && y < 224) color = PALETTE_YELLOW;
+		if (x >= 132 && y >= 0   && x < 160 && y < 224) color = PALETTE_CYAN;
+		if (x >= 100 && y >= 0   && x < 132 && y < 224) color = PALETTE_PURPLE;
+		if (x >= 68  && y >= 0   && x < 100 && y < 224) color = PALETTE_YELLOW;
+		if (x >= 44  && y >= 0   && x < 68  && y < 224) color = PALETTE_ORANGE;
+		if (x >= 28  && y >= 0   && x < 44  && y < 224) color = PALETTE_CYAN;
 
-			if (x >= 236 && y >= 74  && x < 252 && y < 148) color = PALETTE_BLUE;
-			if (x >= 236 && y >= 148 && x < 252 && y < 224) color = PALETTE_YELLOW;
-			if (x >= 236 && y >= 0   && x < 252 && y < 74 ) color = PALETTE_CYAN;
-			if (x >= 12  && y >= 0   && x < 28  && y < 144) color = PALETTE_CYAN;
-			if (x >= 12  && y >= 192 && x < 28  && y < 224) color = PALETTE_CYAN;
-			if (x >= 12  && y >= 144 && x < 28  && y < 192) color = PALETTE_PURPLE;
-		}
+		if (x >= 236 && y >= 74  && x < 252 && y < 148) color = PALETTE_BLUE;
+		if (x >= 236 && y >= 148 && x < 252 && y < 224) color = PALETTE_YELLOW;
+		if (x >= 236 && y >= 0   && x < 252 && y < 74 ) color = PALETTE_CYAN;
+		if (x >= 12  && y >= 0   && x < 28  && y < 144) color = PALETTE_CYAN;
+		if (x >= 12  && y >= 192 && x < 28  && y < 224) color = PALETTE_CYAN;
+		if (x >= 12  && y >= 144 && x < 28  && y < 192) color = PALETTE_PURPLE;
 	}
 	return color;
+}
+
+static INT32 get_overlay_color(UINT8 x, UINT8 y)
+{
+	if (bBurnExternalOverlay) {
+		return PALETTE_WHITE;
+	}
+	if (DrvDips[1] & 1) {
+		return get_overlay_color_raw(x, y);
+	}
+	return PALETTE_WHITE;
+}
+
+static INT32 invaders_overlay_enabled(void)
+{
+	return (DrvDips[1] & 1) != 0;
+}
+
+static void invaders_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes)
+{
+	static const UINT32 kOverlayPalette[9] = {
+		0x00000000, // PALETTE_BLACK
+		0x00ffffff, // PALETTE_WHITE
+		0x00ff2020, // PALETTE_RED
+		0x0020ff20, // PALETTE_GREEN
+		0x001f75fe, // PALETTE_BLUE
+		0x00ffff20, // PALETTE_YELLOW
+		0x0020ffff, // PALETTE_CYAN
+		0x00ffa500, // PALETTE_ORANGE
+		0x00ff00ff  // PALETTE_PURPLE
+	};
+
+	for (INT32 y = 0; y < nScreenHeight; y++) {
+		UINT32 *row = (UINT32 *)((UINT8 *)dst + (size_t)y * pitch_bytes);
+		for (INT32 x = 0; x < nScreenWidth; x++) {
+			row[x] = kOverlayPalette[get_overlay_color_raw(x, y)];
+		}
+	}
 }
 
 static void draw_invaders_bitmap()

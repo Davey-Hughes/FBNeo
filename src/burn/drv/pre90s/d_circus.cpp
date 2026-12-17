@@ -6,6 +6,7 @@
 #include "samples.h"
 #include "dac.h"
 #include "burn_gun.h" // spinner
+#include "burn_overlay.h"
 
 static UINT8 *AllMem;
 static UINT8 *AllRam;
@@ -699,12 +700,31 @@ static void circus_partial_update()
 	lastline = scanline;
 }
 
+static INT32 circus_overlay_enabled(void)
+{
+	return (nBurnLayer & 8) != 0;
+}
+
+static void circus_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes)
+{
+	for (INT32 y = 0; y < nScreenHeight; y++) {
+		UINT32 *row = (UINT32 *)((UINT8 *)dst + (size_t)y * pitch_bytes);
+		UINT32 color = 0x00ffffff;
+		if (y >= 20 && y <= 31) color = 0x0036a4e9;
+		else if (y >= 32 && y <= 47) color = 0x0052ff52;
+		else if (y >= 48 && y <= 63) color = 0x00ffff52;
+		for (INT32 x = 0; x < nScreenWidth; x++) {
+			row[x] = color;
+		}
+	}
+}
+
 static INT32 CircusDraw()
 {
 	lastline = nScreenHeight;
 	circus_partial_update();
 
-	if (nBurnLayer & 8 && is_trapeze == 0) circus_colorize();
+	if (nBurnLayer & 8 && is_trapeze == 0 && !bBurnExternalOverlay) circus_colorize();
 
 	if (pBurnDraw) BurnTransferCopy(DrvPalette);
 
@@ -773,6 +793,20 @@ static void crash_colorize()
 	}
 }
 
+static void crash_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes)
+{
+	for (INT32 y = 0; y < nScreenHeight; y++) {
+		UINT32 *row = (UINT32 *)((UINT8 *)dst + (size_t)y * pitch_bytes);
+		for (INT32 x = 0; x < nScreenWidth; x++) {
+			if (y <= 85 || y >= 171 || x <= 85 || x >= 161) {
+				row[x] = 0x000191fe;
+			} else {
+				row[x] = 0x00fefe7f;
+			}
+		}
+	}
+}
+
 static INT32 CrashDraw()
 {
 	if (DrvRecalc) {
@@ -787,7 +821,7 @@ static INT32 CrashDraw()
 
 	if ( nSpriteEnable & 1) draw_sprite(16, 0, -1);
 
-	if (nBurnLayer & 8) crash_colorize();
+	if (nBurnLayer & 8 && !bBurnExternalOverlay) crash_colorize();
 
 	if (pBurnDraw) BurnTransferCopy(DrvPalette);
 
@@ -914,7 +948,17 @@ STD_SAMPLE_FN(Circus)
 
 static INT32 CircusInit()
 {
-	return DrvInit(circus_sound_write, NULL, CircusDrawBegin, circus_partial_update);
+	INT32 nRet = DrvInit(circus_sound_write, NULL, CircusDrawBegin, circus_partial_update);
+	if (nRet == 0) {
+		const BurnOverlayInfo overlay = {
+			nScreenWidth,
+			nScreenHeight,
+			circus_overlay_enabled,
+			circus_fill_overlay_xrgb8888
+		};
+		BurnOverlayRegister(&overlay);
+	}
+	return nRet;
 }
 
 struct BurnDriver BurnDrvCircus = {
@@ -1132,7 +1176,17 @@ STD_SAMPLE_FN(Crash)
 
 static INT32 CrashInit()
 {
-	return DrvInit(crash_sound_write, crash_scanline_callback, NULL, NULL);
+	INT32 nRet = DrvInit(crash_sound_write, crash_scanline_callback, NULL, NULL);
+	if (nRet == 0) {
+		const BurnOverlayInfo overlay = {
+			nScreenWidth,
+			nScreenHeight,
+			circus_overlay_enabled,
+			crash_fill_overlay_xrgb8888
+		};
+		BurnOverlayRegister(&overlay);
+	}
+	return nRet;
 }
 
 struct BurnDriver BurnDrvCrash = {

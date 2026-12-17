@@ -11,6 +11,8 @@
 #include "retro_common.h"
 #include "retro_input.h"
 #include "retro_memory.h"
+#include "retro_artwork.h"
+#include "retro_video_views.h"
 #include "ugui_tools.h"
 #ifdef BUILD_PGM2
 #include "retro_pgm2_cards.h"
@@ -1354,6 +1356,24 @@ void retro_reset()
 	} 
 }
 
+static bool IsTateMode(void)
+{
+	return (nVerticalMode == 1 || nVerticalMode == 2)
+		|| ((nVerticalMode == 3 || nVerticalMode == 4) && (BurnDrvGetFlags() & BDF_ORIENTATION_VERTICAL));
+}
+
+static float ComputePreRotAspect(void)
+{
+	int ax = 4, ay = 3;
+	if (nBurnDrvActive != ~0U)
+		BurnDrvGetAspect(&ax, &ay);
+	if (ax <= 0 || ay <= 0)
+		return 0.0f;
+	return (BurnDrvGetFlags() & BDF_ORIENTATION_VERTICAL)
+		? ((float)ay / (float)ax)
+		: ((float)ax / (float)ay);
+}
+
 static void VideoBufferInit()
 {
 	size_t nSize = nGameWidth * nGameHeight * nBurnBpp;
@@ -1476,6 +1496,9 @@ void retro_run()
 	pBurnDraw = bEnableVideo && !bSkipFrame ? pVidImage : NULL; // Set to NULL to skip frame rendering
 	pBurnSoundOut = bEmulateAudio ? pAudBuffer : NULL; // Set to NULL to skip sound rendering
 
+	const bool is_tate_mode = IsTateMode();
+	retro_video_views_prepare_frame(environ_cb, is_tate_mode);
+
 	ForceFrameStep();
 
 	if (bPresentAudio)
@@ -1492,6 +1515,9 @@ void retro_run()
 		// current frame will be corrupted, let's dupe instead
 		pBurnDraw = NULL;
 	}
+
+	if (nGameWidth > 0 && nGameHeight > 0)
+		retro_video_views_submit(environ_cb, (unsigned)nGameWidth, (unsigned)nGameHeight, ComputePreRotAspect(), is_tate_mode);
 
 	video_cb(pBurnDraw, nGameWidth, nGameHeight, nBurnPitch);
 
@@ -2044,6 +2070,10 @@ static bool retro_load_game_common()
 		// Create romdata core options
 		create_variables_from_romdatas();
 
+		// Discover external MAME .lay artwork before building core options
+		retro_video_views_reset(environ_cb);
+		retro_artwork_discover(g_system_dir, BurnDrvGetTextA(DRV_NAME), BurnDrvGetTextA(DRV_PARENT), RETRO_VIDEO_SCREENS_MAX - 1);
+
 		// Send core options to frontend
 		set_environment();
 
@@ -2262,6 +2292,8 @@ end:
 	AudioBufferInit(nBurnSoundRate, nBurnFPS);
 	RomDataExit();
 	IpsPatchExit();
+	retro_video_views_reset(environ_cb);
+	retro_artwork_reset();
 
 	return true;
 }
@@ -2666,6 +2698,8 @@ void retro_unload_game(void)
 #ifdef BUILD_PGM2
 	retro_pgm2_cards_reset();
 #endif
+	retro_video_views_reset(environ_cb);
+	retro_artwork_reset();
 	if (pVidImage) {
 		free(pVidImage);
 		pVidImage = NULL;
@@ -2712,6 +2746,8 @@ static void retro_incomplete_exit()
 #ifdef BUILD_PGM2
 	retro_pgm2_cards_reset();
 #endif
+	retro_video_views_reset(environ_cb);
+	retro_artwork_reset();
 	if (pVidImage) {
 		free(pVidImage);
 		pVidImage = NULL;

@@ -200,6 +200,7 @@ ifneq ($(STATIC_LINKING), 1)
 		$(LIBRETRO_COMM_DIR)/features/features_cpu.c \
 		$(LIBRETRO_COMM_DIR)/file/config_file.c \
 		$(LIBRETRO_COMM_DIR)/file/config_file_userdata.c \
+		$(LIBRETRO_COMM_DIR)/formats/xml/rxml.c \
 		$(LIBRETRO_COMM_DIR)/lists/string_list.c \
 		$(LIBRETRO_COMM_DIR)/memmap/memalign.c \
 		$(LIBRETRO_COMM_DIR)/time/rtime.c
@@ -243,6 +244,7 @@ INCLUDE_DIRS := $(FBNEO_BURNER_DIR)/win32 \
 	$(SH4_CPU_DIR) \
 	$(PIC16C5X_CPU_DIR) \
 	$(FBNEO_LIB_DIR)/zlib \
+	$(FBNEO_LIB_DIR)/libspng \
 	$(FBNEO_LIB_DIR)/lib7z \
 	$(FBNEO_LIB_DIR)/dr_libs \
 	$(FBNEO_LIB_DIR)/stb_vorbis \
@@ -305,7 +307,8 @@ else
 		$(FBNEO_LIB_DIR)/zlib/adler32.c \
 		$(FBNEO_LIB_DIR)/zlib/inftrees.c \
 		$(FBNEO_LIB_DIR)/zlib/deflate.c \
-		$(FBNEO_LIB_DIR)/zlib/trees.c
+		$(FBNEO_LIB_DIR)/zlib/trees.c \
+		$(FBNEO_LIB_DIR)/zlib/compress.c
 endif
 
 ifeq ($(INCLUDE_7Z_SUPPORT), 1)
@@ -342,7 +345,9 @@ SOURCES_CXX += $(LIBRETRO_DIR)/libretro.cpp \
 	$(LIBRETRO_DIR)/retro_string.cpp \
 	$(LIBRETRO_DIR)/ips_manager.cpp \
 	$(LIBRETRO_DIR)/romdata.cpp \
-	$(LIBRETRO_DIR)/retro_pgm2_cards.cpp
+	$(LIBRETRO_DIR)/retro_pgm2_cards.cpp \
+	$(LIBRETRO_DIR)/retro_artwork.cpp \
+	$(LIBRETRO_DIR)/retro_video_views.cpp
 
 SOURCES_C += $(UGUI_DIR)/ugui.c \
 	$(UGUI_DIR)/ugui_textbox.c \
@@ -350,7 +355,8 @@ SOURCES_C += $(UGUI_DIR)/ugui.c \
 	$(UGUI_DIR)/SourceHanSansCN_Medium_13X17.c \
 	$(LIBRETRO_DIR)/ugui_tools.c
 
-SOURCES_C += $(FBNEO_LIB_DIR)/libchdr/libchdr_flac.c
+SOURCES_C += $(FBNEO_LIB_DIR)/libchdr/libchdr_flac.c \
+	$(FBNEO_LIB_DIR)/libspng/spng.c
 
 ifeq ($(INCLUDE_CHD_SUPPORT), 1)
 	FBNEO_DEFINES += -DINCLUDE_CHD_SUPPORT -DUSE_LIBRETRO_VFS

@@ -1,5 +1,6 @@
 #include "retro_common.h"
 #include "retro_input.h"
+#include "retro_artwork.h"
 #ifdef BUILD_PGM2
 #include "retro_pgm2_cards.h"
 #endif
@@ -1161,6 +1162,7 @@ void set_environment()
 #ifdef BUILD_PGM2
 	retro_pgm2_cards_push_options(vars_systems);
 #endif
+	retro_artwork_push_options(vars_systems);
 
 #ifdef FBNEO_DEBUG
 	// Debug settings
@@ -2133,6 +2135,7 @@ void check_variables(void)
 #ifdef BUILD_PGM2
 	retro_pgm2_cards_apply_variables();
 #endif
+	retro_artwork_apply_variables(environ_cb);
 }
 
 #ifdef USE_CYCLONE

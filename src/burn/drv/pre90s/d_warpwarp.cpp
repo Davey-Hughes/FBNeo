@@ -8,6 +8,7 @@
 #include "bitswap.h"
 #include "resnet.h"
 #include "burn_gun.h" // paddle
+#include "burn_overlay.h"
 #include <math.h>
 
 static UINT8 *AllMem;
@@ -726,6 +727,31 @@ static void navarone_colorize()
 	}
 }
 
+static INT32 navarone_overlay_enabled(void)
+{
+	return (~DrvDip[1] & 0x01) != 0;
+}
+
+static void navarone_fill_overlay_xrgb8888(UINT32 *dst, size_t pitch_bytes)
+{
+	for (INT32 x = 0; x < nScreenHeight; x++) {
+		UINT32 *row_dst = (UINT32 *)((UINT8 *)dst + (size_t)x * pitch_bytes);
+		for (INT32 y = 0; y < nScreenWidth; y++) {
+			UINT32 color = 0x00ffffff;
+			if (y < 16 || y >= 240 || x < 16 || x >= 208) {
+				color = 0x0033e5ff;
+			} else if (x >= 96 && x < 128 && y >= 96 && y < 128) {
+				color = 0x00ffe533;
+			} else if (x >= 32 && x < 192 && y >= 24 && y < 32) {
+				color = 0x0033e5ff;
+			} else if (y >= 16 && x >= 16 && x < 208 && y < 240) {
+				color = 0x0033ff33;
+			}
+			row_dst[y] = color;
+		}
+	}
+}
+
 static void DrvMakeInputs()
 {
 	UINT8 *DrvJoy[4] = { DrvJoy1, DrvJoy2, DrvJoy3, DrvJoy4 };
@@ -1211,7 +1237,7 @@ static INT32 DrvDraw()
 	draw_chars();
 	draw_bullet();
 
-	if (navaronemode && (~DrvDip[1] & 0x01)) navarone_colorize();
+	if (navaronemode && (~DrvDip[1] & 0x01) && !bBurnExternalOverlay) navarone_colorize();
 
 	BurnTransferCopy(DrvPalette);
 
@@ -1473,7 +1499,17 @@ INT32 NavaroneInit()
 	ball_size_x = 4;
 	ball_size_y = 4;
 
-	return DrvInit();
+	INT32 nRet = DrvInit();
+	if (nRet == 0) {
+		const BurnOverlayInfo overlay = {
+			nScreenWidth,
+			nScreenHeight,
+			navarone_overlay_enabled,
+			navarone_fill_overlay_xrgb8888
+		};
+		BurnOverlayRegister(&overlay);
+	}
+	return nRet;
 }
 
 // Navarone
